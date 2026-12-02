@@ -3,12 +3,16 @@
  * Extensions > Apps Script editor, then Deploy > New deployment > Web app (see README.md).
  * Nothing needs editing: the tabs are created on first use, and the first code entered
  * in the app becomes the family code (stored in Script Properties, not in this file).
+ * The guest code (default 1111) opens a read-only view: it can see entries and tips, but not add.
  *
  * Everything the family writes lives in this Sheet, never in the public repo.
  */
 
 const CODE_PROPERTY = 'PASSCODE';
 const MIN_CODE_LENGTH = 4;
+// Read-only code for reviewers. Override it with a GUEST_CODE script property; set that to "off" to disable.
+const GUEST_PROPERTY = 'GUEST_CODE';
+const DEFAULT_GUEST_CODE = '1111';
 
 const LOG_SHEET = 'Log';
 const TIPS_SHEET = 'Tips';
@@ -59,6 +63,14 @@ function doGet() {
 function handle(body) {
   const code = String(body.code || '');
   const props = PropertiesService.getScriptProperties();
+  const guest = props.getProperty(GUEST_PROPERTY) || DEFAULT_GUEST_CODE;
+  // Checked before the first-run step so the guest code can never become the family code.
+  if (guest !== 'off' && code === guest) {
+    setup();
+    if (body.action === 'list') return { ok: true, role: 'guest', entries: listEntries(), tips: listTips() };
+    if (body.action === 'add') return { ok: false, error: 'read_only' };
+    return { ok: false, error: 'unknown_action' };
+  }
   let saved = props.getProperty(CODE_PROPERTY);
   if (!saved) {
     // First connection after deploying: this code becomes the family code.
@@ -74,7 +86,7 @@ function handle(body) {
   }
   if (code !== saved) return { ok: false, error: 'bad_code' };
   setup();
-  if (body.action === 'list') return { ok: true, entries: listEntries(), tips: listTips() };
+  if (body.action === 'list') return { ok: true, role: 'family', entries: listEntries(), tips: listTips() };
   if (body.action === 'add') return addEntry(body.entry || {});
   return { ok: false, error: 'unknown_action' };
 }

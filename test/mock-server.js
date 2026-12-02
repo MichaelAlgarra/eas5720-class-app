@@ -1,5 +1,5 @@
 // Local stand-in for apps-script/Code.gs so the app can be tested without Google.
-// Usage: node test/mock-server.js [port]   (passcode is "test"; data lives in memory only)
+// Usage: node test/mock-server.js [port]   (passcode is "test", guest code "1111"; data lives in memory only)
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
@@ -7,6 +7,7 @@ const path = require("path");
 const ROOT = path.resolve(__dirname, "..");
 const PORT = Number(process.argv[2] || 8765);
 let PASSCODE = process.env.MOCK_FIRST_RUN ? "" : "test"; // MOCK_FIRST_RUN=1 mimics a fresh deploy
+const GUEST_CODE = "1111";
 const CHOICES = {
   music: ["worked", "didnt", "not_tried"], memory_box: ["worked", "didnt", "not_tried"], voice: ["worked", "didnt", "not_tried"],
   mood: ["calm", "okay", "restless", "upset"], meals: ["all", "some", "little", "none"], nap: ["yes", "no"],
@@ -21,12 +22,16 @@ const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css
 
 function handle(body) {
   const code = String(body.code || "");
+  if (code === GUEST_CODE) {
+    if (body.action === "list") return { ok: true, role: "guest", entries: log.slice(-200).reverse(), tips: TIPS };
+    return { ok: false, error: body.action === "add" ? "read_only" : "unknown_action" };
+  }
   if (!PASSCODE) {
     if (code.length < 4) return { ok: false, error: "code_too_short" };
     PASSCODE = code;
   }
   if (code !== PASSCODE) return { ok: false, error: "bad_code" };
-  if (body.action === "list") return { ok: true, entries: log.slice(-200).reverse(), tips: TIPS };
+  if (body.action === "list") return { ok: true, role: "family", entries: log.slice(-200).reverse(), tips: TIPS };
   if (body.action !== "add") return { ok: false, error: "unknown_action" };
   const e = body.entry || {};
   const who = String(e.who || "").trim().slice(0, 40);
@@ -63,4 +68,4 @@ http.createServer((req, res) => {
   }
   res.writeHead(200, { "Content-Type": MIME[path.extname(file)] || "application/octet-stream" });
   fs.createReadStream(file).pipe(res);
-}).listen(PORT, "127.0.0.1", () => console.log(`mock backend + app on http://127.0.0.1:${PORT}  (code: ${PASSCODE || "first one entered"})`));
+}).listen(PORT, "127.0.0.1", () => console.log(`mock backend + app on http://127.0.0.1:${PORT}  (code: ${PASSCODE || "first one entered"}, guest: ${GUEST_CODE})`));

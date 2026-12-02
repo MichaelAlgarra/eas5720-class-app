@@ -23,6 +23,8 @@ The first time the app connects:
 - The **Log** and **Tips** tabs are created automatically.
 - **The first code anyone enters becomes the family code.** Enter it yourself right after deploying, before you share the link. Fill in the "How to do it" column of **Tips** (playlist and speaker, where the memory box is).
 
+**Guest code (read only): `1111`.** Anyone with it can see the tips and every entry, and can open and fill in the form, but Save doesn't store anything (the Sheet rejects it). It's meant for reviewers. To change it, add a script property `GUEST_CODE` with the new code; set it to `off` to turn guest access off. The guest code can never become the family code.
+
 **Changing the code later:** in Apps Script, open **Project Settings (⚙) → Script properties**, delete `PASSCODE`, and enter the new code in the app. Everyone else re-enters it once.
 
 ## Part B — connect and publish (work computer)
@@ -40,7 +42,7 @@ The first time the app connects:
 ## Test locally (no Google needed)
 
 ```
-node test/mock-server.js        # then open http://127.0.0.1:8765, code: test
+node test/mock-server.js        # then open http://127.0.0.1:8765, code: test (guest: 1111)
 ```
 
-The mock keeps entries in memory only and applies the same validation rules as `Code.gs`. `MOCK_FIRST_RUN=1 node test/mock-server.js` mimics a fresh deploy, where the first code entered is kept.
+If `config.js` already has an `API_URL`, the local page talks to the real Sheet instead; clear it while testing. The mock keeps entries in memory only and applies the same validation rules as `Code.gs`. `MOCK_FIRST_RUN=1 node test/mock-server.js` mimics a fresh deploy, where the first code entered is kept.

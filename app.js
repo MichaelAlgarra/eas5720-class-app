@@ -6,7 +6,7 @@
   // Local testing talks to test/mock-server.js; anything else needs the deployed Apps Script URL.
   const API = LOCAL && !CFG.API_URL ? "/api" : CFG.API_URL;
 
-  const KEY = { code: "wwm.code", who: "wwm.who", pending: "wwm.pending", cache: "wwm.cache" };
+  const KEY = { code: "wwm.code", role: "wwm.role", who: "wwm.who", pending: "wwm.pending", cache: "wwm.cache" };
   const store = {
     get(k, fallback) { try { const v = localStorage.getItem(k); return v == null ? fallback : JSON.parse(v); } catch (e) { return fallback; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode: still works for this visit */ } },
@@ -29,6 +29,7 @@
   function show(name) {
     views.forEach((v) => { $("#view-" + v).hidden = v !== name; });
     $("#who-chip").hidden = !(name === "home" || name === "add");
+    $("#guest-banner").hidden = !(isGuest() && (name === "home" || name === "add"));
     window.scrollTo(0, 0);
   }
   function toast(msg) {
@@ -59,13 +60,22 @@
   }
 
   // ---------------------------------------------------------------- passcode + who
+  // The guest code sees everything but can't save; the backend enforces that, this just says so.
+  function isGuest() { return store.get(KEY.role, "") === "guest"; }
+
   async function checkCode(code) {
     store.set(KEY.code, code);
+    store.del(KEY.role);
     try { await load(); return true; }
     catch (e) {
       if (e.code === "bad_code") store.del(KEY.code);
       throw e;
     }
+  }
+  function leaveGuest() {
+    store.del(KEY.code); store.del(KEY.role); store.del(KEY.cache);
+    $("#code-input").value = "";
+    show("code");
   }
 
   function renderWho() {
@@ -88,6 +98,7 @@
     status.textContent = "Loading…";
     try {
       const data = await call("list");
+      store.set(KEY.role, data.role || "family");
       store.set(KEY.cache, { entries: data.entries, tips: data.tips, at: Date.now() });
       render(data.entries, data.tips);
       status.textContent = data.entries.length ? "" : "No entries yet.";
@@ -171,7 +182,7 @@
 
   let flushing = false;
   async function flushPending() {
-    if (flushing) return;
+    if (flushing || isGuest()) return;
     flushing = true;
     try {
       let queue = store.get(KEY.pending, []);
@@ -179,7 +190,7 @@
         try { await call("add", { entry: queue[0] }); }
         catch (e) {
           // A rejected entry (not a network problem) would block the queue forever; drop it and say so.
-          if (e.code !== "network" && e.code !== "not_configured" && e.code !== "bad_code") {
+          if (e.code !== "network" && e.code !== "not_configured" && e.code !== "bad_code" && e.code !== "read_only") {
             toast("One entry couldn't be saved (" + e.code + ").");
           } else break;
         }
@@ -226,6 +237,7 @@
       if (name) setWho(name.slice(0, 40));
     });
     $("#who-chip").addEventListener("click", () => show("who"));
+    $("#exit-guest").addEventListener("click", leaveGuest);
     $("#add-btn").addEventListener("click", () => { $("#entry-form").reset(); show("add"); });
     $("#cancel-btn").addEventListener("click", () => show("home"));
     $("#refresh-btn").addEventListener("click", () => { flushPending().then(() => load()).catch(() => {}); });
@@ -234,6 +246,7 @@
       ev.preventDefault();
       const entry = readForm(ev.target);
       if (isEmpty(entry)) { toast("Tap at least one thing, or write a note."); return; }
+      if (isGuest()) { show("home"); toast("Guest view: this entry wasn't saved."); return; }
       store.set(KEY.pending, store.get(KEY.pending, []).concat([entry]));
       show("home");
       render((store.get(KEY.cache, {}) || {}).entries || [], (store.get(KEY.cache, {}) || {}).tips || []);
